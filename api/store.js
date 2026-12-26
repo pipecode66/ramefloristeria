@@ -2,8 +2,7 @@ import { sendJson, sendMethodNotAllowed } from "./admin/_auth.js";
 import { readSharedStore } from "./_store.js";
 
 const PUBLIC_STORE_CACHE_HEADERS = {
-  "Cache-Control": "public, max-age=60",
-  "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
+  "Cache-Control": "public, max-age=0, s-maxage=15",
 };
 
 export default async function handler(req, res) {
@@ -12,18 +11,12 @@ export default async function handler(req, res) {
   }
 
   const result = await readSharedStore();
-  if (!result.ok) {
-    return sendJson(
-      res,
-      200,
-      {
-        ok: true,
-        storageEnabled: false,
-        heroContent: null,
-        products: null,
-        warning: result.error ?? "Store compartido no disponible.",
-      }
-    );
+  if (!result.ok || !Array.isArray(result.store?.products)) {
+    return sendJson(res, 503, {
+      ok: false,
+      storageEnabled: false,
+      error: "Catálogo temporalmente no disponible. Intenta de nuevo en unos segundos.",
+    }, { "Retry-After": "15" });
   }
 
   return sendJson(

@@ -36,7 +36,7 @@ export default async function handler(req, res) {
 
   if (req.method === "GET") {
     const result = await readSharedStore();
-    if (!result.ok) {
+    if (!result.ok || !Array.isArray(result.store?.products)) {
       return sendJson(res, 503, { ok: false, error: "Catalogo no disponible." });
     }
     return sendJson(res, 200, { ok: true, storageEnabled: true, ...result.store });
@@ -94,8 +94,11 @@ export default async function handler(req, res) {
   }
 
   const currentStore = await readSharedStore();
-  if (!currentStore.ok) {
-    return sendJson(res, 503, { ok: false, error: "No se pudo leer el catalogo antes de guardar." });
+  if (!currentStore.ok || !Array.isArray(currentStore.store?.products)) {
+    return sendJson(res, 503, {
+      ok: false,
+      error: "No se pudo leer el catálogo actual. No se guardó el cambio. Vuelve a intentarlo.",
+    });
   }
   const baseStore = currentStore.store;
   const nextStore = { ...baseStore };
