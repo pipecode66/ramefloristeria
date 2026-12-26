@@ -21,7 +21,7 @@ import { getAdminSession, setAdminSession } from "./components/data/adminAuth";
 import type { ArrangementSearchFilters } from "./components/data/searchFilters";
 import { getSharedStore, syncSharedStorePatch } from "./components/data/sharedStore";
 
-const SHARED_STORE_SYNC_INTERVAL_MS = 120000;
+const SHARED_STORE_SYNC_INTERVAL_MS = 300000;
 
 const isAdminPath = () => {
   if (typeof window === "undefined") return false;
@@ -119,6 +119,8 @@ export default function App() {
     null
   );
   const [isInitialStoreSyncing, setIsInitialStoreSyncing] = useState(true);
+  const [adminStoreReady, setAdminStoreReady] = useState(false);
+  const [adminStoreError, setAdminStoreError] = useState(false);
 
   const heroRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLDivElement>(null);
@@ -150,18 +152,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
     let mounted = true;
     let syncing = false;
+    let lastSyncAt = 0;
+    setAdminStoreReady(false);
+    setAdminStoreError(false);
+    if (isAdminView && !isAdminAuthenticated) return;
 
     const syncFromSharedStore = async (isInitialSync = false) => {
       if (!mounted || syncing) return;
       syncing = true;
+      lastSyncAt = Date.now();
 
       try {
-        const remote = await getSharedStore();
-        if (!mounted || !remote.ok) return;
+        const remote = await getSharedStore(isAdminView);
+        if (!mounted) return;
+        if (!remote.ok || !remote.storageEnabled) {
+          if (isAdminView) setAdminStoreError(true);
+          return;
+        }
 
         if (
           remote.products &&
@@ -172,6 +181,7 @@ export default function App() {
           await persistProductsToStorage(remote.products);
         }
 
+        if (!mounted) return;
         if (
           remote.heroContent &&
           !areHeroContentsEqual(heroContentRef.current, remote.heroContent)
@@ -180,6 +190,7 @@ export default function App() {
           heroContentRef.current = remote.heroContent;
           await persistHeroContentToStorage(remote.heroContent);
         }
+        if (isAdminView && mounted) setAdminStoreReady(true);
       } finally {
         syncing = false;
         if (isInitialSync && mounted) {
@@ -191,33 +202,31 @@ export default function App() {
     void syncFromSharedStore(true);
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && !isAdminPath()) {
+      if (
+        document.visibilityState === "visible" &&
+        !isAdminPath() &&
+        Date.now() - lastSyncAt >= SHARED_STORE_SYNC_INTERVAL_MS
+      ) {
         void syncFromSharedStore();
       }
     };
 
-    const handleWindowFocus = () => {
-      if (!isAdminPath()) {
-        void syncFromSharedStore();
-      }
-    };
+    if (isAdminView) {
+      return () => {
+        mounted = false;
+      };
+    }
 
-    const intervalId = window.setInterval(() => {
-      if (!isAdminPath()) {
-        void syncFromSharedStore();
-      }
-    }, SHARED_STORE_SYNC_INTERVAL_MS);
+    const intervalId = window.setInterval(handleVisibilityChange, SHARED_STORE_SYNC_INTERVAL_MS);
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleWindowFocus);
 
     return () => {
       mounted = false;
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleWindowFocus);
     };
-  }, []);
+  }, [isAdminView, isAdminAuthenticated]);
 
   useEffect(() => {
     if (!isAdminView) {
@@ -354,6 +363,14 @@ export default function App() {
   }
 
   if (isAdminView) {
+    if (adminStoreError) {
+      return (
+        <div role="alert" className="p-6 text-center">
+          No se pudo cargar el catalogo para editar. Recarga la pagina para reintentar.
+        </div>
+      );
+    }
+    if (!adminStoreReady) return <InitialStoreLoading />;
     return (
       <AdminPanel
         products={products}

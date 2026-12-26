@@ -42,11 +42,11 @@ const parseJsonResponse = async <T>(response: Response): Promise<T | null> => {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object";
 
-export const getSharedStore = async (): Promise<SharedStoreReadResult> => {
+export const getSharedStore = async (admin = false): Promise<SharedStoreReadResult> => {
   try {
-    const response = await fetch("/api/store", {
+    const response = await fetch(admin ? "/api/admin/store" : "/api/store", {
       method: "GET",
-      credentials: "include",
+      credentials: admin ? "same-origin" : "omit",
     });
 
     const payload = await parseJsonResponse<SharedStoreResponse>(response);

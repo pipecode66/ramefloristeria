@@ -14,8 +14,8 @@ const isObject = (value) => Boolean(value) && typeof value === "object" && !Arra
 const cloneProductList = (value) => (Array.isArray(value) ? [...value] : []);
 
 export default async function handler(req, res) {
-  if (req.method !== "PUT") {
-    return sendMethodNotAllowed(res, ["PUT"]);
+  if (req.method !== "GET" && req.method !== "PUT") {
+    return sendMethodNotAllowed(res, ["GET", "PUT"]);
   }
 
   const authConfig = getAuthConfig();
@@ -32,6 +32,14 @@ export default async function handler(req, res) {
   const authenticated = verifySessionToken(sessionToken, authConfig.secret);
   if (!authenticated) {
     return sendJson(res, 401, { ok: false, error: "Sesion no valida." });
+  }
+
+  if (req.method === "GET") {
+    const result = await readSharedStore();
+    if (!result.ok) {
+      return sendJson(res, 503, { ok: false, error: "Catalogo no disponible." });
+    }
+    return sendJson(res, 200, { ok: true, storageEnabled: true, ...result.store });
   }
 
   let payload;
@@ -86,7 +94,10 @@ export default async function handler(req, res) {
   }
 
   const currentStore = await readSharedStore();
-  const baseStore = currentStore.ok ? currentStore.store : {};
+  if (!currentStore.ok) {
+    return sendJson(res, 503, { ok: false, error: "No se pudo leer el catalogo antes de guardar." });
+  }
+  const baseStore = currentStore.store;
   const nextStore = { ...baseStore };
 
   if (patch.heroContent) {

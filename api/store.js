@@ -2,7 +2,8 @@ import { sendJson, sendMethodNotAllowed } from "./admin/_auth.js";
 import { readSharedStore } from "./_store.js";
 
 const PUBLIC_STORE_CACHE_HEADERS = {
-  "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300",
+  "Cache-Control": "public, max-age=60",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
 };
 
 export default async function handler(req, res) {
@@ -21,8 +22,7 @@ export default async function handler(req, res) {
         heroContent: null,
         products: null,
         warning: result.error ?? "Store compartido no disponible.",
-      },
-      PUBLIC_STORE_CACHE_HEADERS
+      }
     );
   }
 
