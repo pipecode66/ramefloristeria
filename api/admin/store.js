@@ -86,7 +86,13 @@ export default async function handler(req, res) {
   }
 
   const currentStore = await readSharedStore();
-  const baseStore = currentStore.ok ? currentStore.store : {};
+  if (!currentStore.ok || !Array.isArray(currentStore.store?.products)) {
+    return sendJson(res, 503, {
+      ok: false,
+      error: "No se pudo leer el catálogo actual. No se guardó el cambio. Vuelve a intentarlo.",
+    });
+  }
+  const baseStore = currentStore.store;
   const nextStore = { ...baseStore };
 
   if (patch.heroContent) {
